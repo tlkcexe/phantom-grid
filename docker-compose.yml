@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  # 1. The Edge Router / Reverse Proxy (Public Facing)
+  edge_proxy:
+    image: nginx:alpine
+    container_name: phantom_edge_proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - public_net
+      - isolated_backend_net
+    restart: unless-stopped
+
+  # 2. The Application Logic (Internal)
+  core_api:
+    image: node:18-alpine
+    container_name: phantom_core_api
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=secure_database
+    # Dummy command to keep the container alive for demonstration
+    command: sh -c "echo 'Core API Initialized' && tail -f /dev/null"
+    networks:
+      - isolated_backend_net
+    restart: unless-stopped
+    depends_on:
+      - secure_database
+
+  # 3. The Database (Strictly Isolated)
+  secure_database:
+    image: postgres:15-alpine
+    container_name: phantom_secure_db
+    environment:
+      POSTGRES_USER: db_admin
+      POSTGRES_PASSWORD: super_secure_placeholder_password
+      POSTGRES_DB: phantom_data
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      # ONLY connected to the isolated network. No public internet access.
+      - isolated_backend_net
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+
+networks:
+  public_net:
+    driver: bridge
+  isolated_backend_net:
+    driver: bridge
+    internal: true # This completely cuts off external internet access for maximum security
